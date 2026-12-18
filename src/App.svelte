@@ -5,6 +5,7 @@
     DirBatch,
     DriveInfo,
     FileEntry,
+    PinnedItem,
     QuickAccessItem,
     SortDir,
     SortField,
@@ -14,9 +15,16 @@
   import TopBar from "./lib/components/TopBar.svelte";
   import VirtualFileList from "./lib/components/VirtualFileList.svelte";
   import StatusBar from "./lib/components/StatusBar.svelte";
+  import ContextMenu from "./lib/components/ContextMenu.svelte";
+  import PropertiesModal from "./lib/components/PropertiesModal.svelte";
+  import ThemeDrawer from "./lib/components/ThemeDrawer.svelte";
+  import { applyThemeToDom, DEFAULT_THEME, loadTheme, saveTheme, type ThemeConfig } from "./lib/theme";
+
+  const PINNED_STORAGE_KEY = "daze.pinned.v1";
 
   let drives = $state<DriveInfo[]>([]);
   let quickAccess = $state<QuickAccessItem[]>([]);
+  let pinned = $state<PinnedItem[]>([]);
 
   let currentPath = $state("");
   let history = $state<string[]>([]);
@@ -29,6 +37,7 @@
   let sortField = $state<SortField>("name");
   let sortDir = $state<SortDir>("asc");
   let viewMode = $state<ViewMode>("list");
+  let filterQuery = $state("");
   let showHidden = $state(false);
 
   let loading = $state(false);
@@ -36,16 +45,72 @@
   let error = $state<string | null>(null);
   let isSystemDir = $state(false);
 
+  let contextMenu = $state<{ x: number; y: number; entry: FileEntry | null } | null>(null);
+  let propertiesEntry = $state<FileEntry | null>(null);
+  let themeOpen = $state(false);
+  let theme = $state<ThemeConfig>({ ...DEFAULT_THEME });
+
+  function updateTheme(next: ThemeConfig) {
+    theme = next;
+    applyThemeToDom(next);
+    saveTheme(next);
+  }
+
   let activeRequestId = 0;
   let listRef = $state<VirtualFileList | null>(null);
+  let topBarRef = $state<TopBar | null>(null);
 
   const canBack = $derived(historyIndex > 0);
   const canForward = $derived(historyIndex >= 0 && historyIndex < history.length - 1);
+
+  const displayEntries = $derived.by(() => {
+    const q = filterQuery.trim().toLowerCase();
+    if (!q) return sortedEntries;
+    return sortedEntries.filter((e) => e.name.toLowerCase().includes(q));
+  });
+
   const selectedEntry = $derived(
-    selectedIndex >= 0 && selectedIndex < sortedEntries.length
-      ? sortedEntries[selectedIndex]
+    selectedIndex >= 0 && selectedIndex < displayEntries.length
+      ? displayEntries[selectedIndex]
       : null,
   );
+
+  function loadPinned(): PinnedItem[] {
+    try {
+      const raw = localStorage.getItem(PINNED_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as PinnedItem[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function savePinned(items: PinnedItem[]) {
+    pinned = items;
+    try {
+      localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(items));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  function isPinnedPath(path: string): boolean {
+    const lower = path.toLowerCase();
+    return pinned.some((p) => p.path.toLowerCase() === lower);
+  }
+
+  function togglePin(entry: FileEntry) {
+    if (!entry.isDir) return;
+    if (isPinnedPath(entry.path)) {
+      unpinPath(entry.path);
+    } else {
+      savePinned([...pinned, { label: entry.name, path: entry.path }]);
+    }
+  }
+
+  function unpinPath(path: string) {
+    const lower = path.toLowerCase();
+    savePinned(pinned.filter((p) => p.path.toLowerCase() !== lower));
+  }
 
   function sortList(items: FileEntry[], field: SortField, dir: SortDir): FileEntry[] {
     const mult = dir === "asc" ? 1 : -1;
@@ -73,6 +138,7 @@
     rawEntries = [];
     sortedEntries = [];
     selectedIndex = -1;
+    filterQuery = "";
     loading = true;
     loadTimeMs = null;
     error = null;
@@ -202,7 +268,26 @@
     }
   }
 
+  async function copyPath(path: string) {
+    const target = path || currentPath;
+    if (!target) return;
+    await navigator.clipboard.writeText(target);
+  }
+
+  async function openTerminal(dirPath: string) {
+    const target = dirPath || currentPath;
+    if (!target) return;
+    try {
+      await invoke("open_terminal", { dirPath: target });
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
   function handleGlobalKeyDown(e: KeyboardEvent) {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    const isInput = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+
     if (e.altKey && e.key === "ArrowLeft") {
       e.preventDefault();
       goBack();
@@ -212,10 +297,22 @@
     } else if (e.key === "F5") {
       e.preventDefault();
       refresh();
+    } else if (!isInput && e.key === "/") {
+      e.preventDefault();
+      topBarRef?.focusFilter();
+    } else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "c") {
+      e.preventDefault();
+      copyPath(selectedEntry?.path ?? currentPath);
+    } else if (e.ctrlKey && e.key === ",") {
+      e.preventDefault();
+      themeOpen = !themeOpen;
     }
   }
 
   onMount(async () => {
+    theme = loadTheme();
+    applyThemeToDom(theme);
+    pinned = loadPinned();
     const [d, qa] = await Promise.all([
       invoke<DriveInfo[]>("get_drives"),
       invoke<QuickAccessItem[]>("get_quick_access"),
@@ -233,10 +330,18 @@
 <svelte:window onkeydown={handleGlobalKeyDown} />
 
 <div class="shell">
-  <Sidebar {quickAccess} {drives} {currentPath} onNavigate={(p) => navigateTo(p)} />
+  <Sidebar
+    {quickAccess}
+    {pinned}
+    {drives}
+    {currentPath}
+    onNavigate={(p) => navigateTo(p)}
+    onUnpin={unpinPath}
+  />
 
   <main class="main">
     <TopBar
+      bind:this={topBarRef}
       {currentPath}
       {canBack}
       {canForward}
@@ -245,6 +350,8 @@
       {sortField}
       {sortDir}
       {viewMode}
+      {filterQuery}
+      {themeOpen}
       onBack={goBack}
       onForward={goForward}
       onUp={goUp}
@@ -254,11 +361,16 @@
       onSortChange={handleSortFieldSelect}
       onToggleSortDir={toggleSortDir}
       onViewModeChange={(m) => (viewMode = m)}
+      onFilterChange={(q) => {
+        filterQuery = q;
+        selectedIndex = -1;
+      }}
+      onToggleTheme={() => (themeOpen = !themeOpen)}
     />
 
     <VirtualFileList
       bind:this={listRef}
-      entries={sortedEntries}
+      entries={displayEntries}
       {selectedIndex}
       {sortField}
       {sortDir}
@@ -266,28 +378,60 @@
       {loading}
       {error}
       {isSystemDir}
+      listRowHeight={theme.rowHeight}
       onSelect={(idx) => (selectedIndex = idx)}
       onOpen={handleOpen}
       onSort={handleSort}
       onGoUp={goUp}
+      onContextMenu={(e, entry) => {
+        contextMenu = { x: e.clientX, y: e.clientY, entry };
+      }}
     />
 
     <StatusBar
-      totalCount={sortedEntries.length}
+      totalCount={displayEntries.length}
       {loading}
       {loadTimeMs}
       {selectedEntry}
       {isSystemDir}
     />
   </main>
+
+  {#if themeOpen}
+    <ThemeDrawer
+      {theme}
+      onChange={updateTheme}
+      onClose={() => (themeOpen = false)}
+    />
+  {/if}
 </div>
+
+{#if contextMenu}
+  <ContextMenu
+    x={contextMenu.x}
+    y={contextMenu.y}
+    entry={contextMenu.entry}
+    isPinned={contextMenu.entry ? isPinnedPath(contextMenu.entry.path) : false}
+    onClose={() => (contextMenu = null)}
+    onOpen={handleOpen}
+    onCopyPath={copyPath}
+    onOpenTerminal={openTerminal}
+    onTogglePin={togglePin}
+    onProperties={(entry) => (propertiesEntry = entry)}
+  />
+{/if}
+
+{#if propertiesEntry}
+  <PropertiesModal entry={propertiesEntry} onClose={() => (propertiesEntry = null)} />
+{/if}
 
 <style>
   .shell {
     display: flex;
     width: 100%;
     height: 100%;
-    background: var(--bg);
+    background-color: var(--bg);
+    background-image: var(--bg-image);
   }
 
   .main {

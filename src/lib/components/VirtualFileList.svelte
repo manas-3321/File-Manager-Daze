@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { convertFileSrc } from "@tauri-apps/api/core";
   import type { FileEntry, SortDir, SortField, ViewMode } from "../types";
-  import { formatBytes, formatDate, getFileIcon, getIconColor, getTypeLabel } from "../format";
+  import { formatBytes, formatDate, getFileIcon, getIconColor, getTypeLabel, isImageExt } from "../format";
   import Icon from "./Icon.svelte";
 
   interface Props {
@@ -12,10 +13,12 @@
     loading: boolean;
     error: string | null;
     isSystemDir: boolean;
+    listRowHeight: number;
     onSelect: (index: number) => void;
     onOpen: (entry: FileEntry) => void;
     onSort: (field: SortField) => void;
     onGoUp: () => void;
+    onContextMenu: (e: MouseEvent, entry: FileEntry | null) => void;
   }
 
   let {
@@ -27,17 +30,18 @@
     loading,
     error,
     isSystemDir,
+    listRowHeight,
     onSelect,
     onOpen,
     onSort,
     onGoUp,
+    onContextMenu,
   }: Props = $props();
 
-  const LIST_ROW_H = 28;
-  const GRID_MD_TILE_W = 112;
-  const GRID_MD_ROW_H = 96;
-  const GRID_LG_TILE_W = 152;
-  const GRID_LG_ROW_H = 126;
+  const GRID_MD_TILE_W = 122;
+  const GRID_MD_ROW_H = 112;
+  const GRID_LG_TILE_W = 164;
+  const GRID_LG_ROW_H = 146;
   const OVERSCAN_ROWS = 10;
 
   let viewportEl = $state<HTMLDivElement | null>(null);
@@ -69,7 +73,7 @@
 
   const isGrid = $derived(viewMode !== "list");
   const rowHeight = $derived(
-    viewMode === "grid-lg" ? GRID_LG_ROW_H : viewMode === "grid-md" ? GRID_MD_ROW_H : LIST_ROW_H,
+    viewMode === "grid-lg" ? GRID_LG_ROW_H : viewMode === "grid-md" ? GRID_MD_ROW_H : listRowHeight,
   );
   const tileWidth = $derived(viewMode === "grid-lg" ? GRID_LG_TILE_W : GRID_MD_TILE_W);
   const columns = $derived(
@@ -214,6 +218,10 @@
       role="listbox"
       onscroll={handleScroll}
       onkeydown={handleKeyDown}
+      oncontextmenu={(e) => {
+        e.preventDefault();
+        onContextMenu(e, null);
+      }}
     >
       <div class="spacer" style={`height:${totalHeight}px`}>
         <div
@@ -239,13 +247,33 @@
                 onclick={() => onSelect(idx)}
                 ondblclick={() => onOpen(entry)}
                 onkeydown={(e) => e.key === "Enter" && onOpen(entry)}
+                oncontextmenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onSelect(idx);
+                  onContextMenu(e, entry);
+                }}
                 title={entry.name}
               >
-                <Icon
-                  name={iconName}
-                  size={viewMode === "grid-lg" ? 40 : 28}
-                  color={iconColor}
-                />
+                {#if !entry.isDir && !entry.isSymlink && isImageExt(entry.extension)}
+                  <div class="thumb-frame" class:thumb-frame-lg={viewMode === "grid-lg"}>
+                    <img
+                      class="thumb"
+                      src={convertFileSrc(entry.path)}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </div>
+                {:else}
+                  <div class="thumb-frame" class:thumb-frame-lg={viewMode === "grid-lg"}>
+                    <Icon
+                      name={iconName}
+                      size={viewMode === "grid-lg" ? 44 : 30}
+                      color={iconColor}
+                    />
+                  </div>
+                {/if}
                 <span class="tile-name">{entry.name}</span>
                 {#if !entry.isDir}
                   <span class="tile-meta">{formatBytes(entry.size)}</span>
@@ -255,6 +283,7 @@
               <div
                 class="row"
                 class:selected
+                class:striped={idx % 2 === 1}
                 class:hidden-item={entry.isHidden}
                 role="option"
                 tabindex="-1"
@@ -262,6 +291,12 @@
                 onclick={() => onSelect(idx)}
                 ondblclick={() => onOpen(entry)}
                 onkeydown={(e) => e.key === "Enter" && onOpen(entry)}
+                oncontextmenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onSelect(idx);
+                  onContextMenu(e, entry);
+                }}
               >
                 <div class="cell col-name">
                   <Icon name={iconName} size={14} color={iconColor} />
@@ -292,7 +327,7 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    background: var(--bg);
+    background: transparent;
   }
 
   .system-banner {
@@ -308,23 +343,23 @@
   }
 
   .header-row {
-    height: 28px;
+    height: 30px;
     display: flex;
     align-items: center;
     background: var(--surface);
     border-bottom: 1px solid var(--border);
-    padding: 0 10px;
+    padding: 0 11px;
     flex-shrink: 0;
   }
 
   .col-head {
     text-align: left;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--muted);
-    padding: 4px 6px;
+    padding: 4px 7px;
     transition: color 80ms linear;
   }
 
@@ -363,12 +398,12 @@
   }
 
   .grid-tile {
-    height: 96px;
+    height: 112px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 6px;
+    justify-content: flex-start;
+    gap: 5px;
     padding: 8px 6px;
     border: 1px solid transparent;
     cursor: default;
@@ -376,8 +411,8 @@
   }
 
   .grid-tile.grid-lg {
-    height: 126px;
-    gap: 8px;
+    height: 146px;
+    gap: 6px;
     padding: 10px 8px;
   }
 
@@ -388,6 +423,7 @@
   .grid-tile.selected {
     background: var(--accent-dim);
     border-color: var(--accent);
+    box-shadow: var(--glow);
   }
 
   .grid-tile.hidden-item {
@@ -397,15 +433,43 @@
   .tile-name {
     width: 100%;
     text-align: center;
-    font-size: 12px;
+    font-size: 13px;
+    line-height: 1.3;
+    flex-shrink: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .tile-meta {
-    font-size: 10px;
+    font-size: 11px;
+    line-height: 1.2;
+    flex-shrink: 0;
     color: var(--muted);
+  }
+
+  .thumb-frame {
+    width: 80px;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .thumb-frame.thumb-frame-lg {
+    width: 124px;
+    height: 76px;
+  }
+
+  .thumb {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border: 1px solid var(--border);
+    background: var(--surface);
   }
 
   .row {
@@ -414,7 +478,12 @@
     align-items: center;
     padding: 0 10px;
     border-left: 2px solid transparent;
+    border-radius: var(--radius);
     cursor: default;
+  }
+
+  .row.striped {
+    background: var(--stripe);
   }
 
   .row:hover {
@@ -424,6 +493,7 @@
   .row.selected {
     background: var(--accent-dim);
     border-left-color: var(--accent);
+    box-shadow: var(--glow);
   }
 
   .row.hidden-item {

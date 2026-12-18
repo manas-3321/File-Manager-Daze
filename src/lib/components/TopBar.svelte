@@ -12,6 +12,8 @@
     sortField: SortField;
     sortDir: SortDir;
     viewMode: ViewMode;
+    filterQuery: string;
+    themeOpen: boolean;
     onBack: () => void;
     onForward: () => void;
     onUp: () => void;
@@ -21,6 +23,8 @@
     onSortChange: (field: SortField) => void;
     onToggleSortDir: () => void;
     onViewModeChange: (mode: ViewMode) => void;
+    onFilterChange: (q: string) => void;
+    onToggleTheme: () => void;
   }
 
   let {
@@ -32,6 +36,8 @@
     sortField,
     sortDir,
     viewMode,
+    filterQuery,
+    themeOpen,
     onBack,
     onForward,
     onUp,
@@ -41,11 +47,19 @@
     onSortChange,
     onToggleSortDir,
     onViewModeChange,
+    onFilterChange,
+    onToggleTheme,
   }: Props = $props();
 
   let editingPath = $state(false);
   let pathInput = $state("");
   let inputEl = $state<HTMLInputElement | null>(null);
+  let filterEl = $state<HTMLInputElement | null>(null);
+
+  export function focusFilter() {
+    filterEl?.focus();
+    filterEl?.select();
+  }
 
   const segments = $derived(getBreadcrumbSegments(currentPath));
 
@@ -175,9 +189,27 @@
       </button>
     </div>
 
-    <div class="search-box" title="Instant search arrives in Phase 3">
-      <Icon name="search" size={13} color="#8A8A8A" />
-      <input class="search-input" type="text" placeholder="Search (Phase 3)" disabled />
+    <div class="search-box" class:search-active={filterQuery.length > 0} title="Filter current folder (/)">
+      <Icon name="search" size={13} color={filterQuery ? "#FF5A1F" : "#8A8A8A"} />
+      <input
+        bind:this={filterEl}
+        class="search-input"
+        type="text"
+        placeholder="Filter (/)"
+        value={filterQuery}
+        oninput={(e) => onFilterChange((e.target as HTMLInputElement).value)}
+        onkeydown={(e) => {
+          if (e.key === "Escape") {
+            onFilterChange("");
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+      />
+      {#if filterQuery}
+        <button class="clear-btn" onclick={() => onFilterChange("")} title="Clear filter">
+          <Icon name="x" size={12} />
+        </button>
+      {/if}
     </div>
 
     <button
@@ -186,20 +218,30 @@
       onclick={onToggleHidden}
       title={showHidden ? "Hide hidden files" : "Show hidden files"}
     >
-      <Icon name="eye" size={15} color={showHidden ? "#FF5A1F" : "currentColor"} />
+      <Icon name="eye" size={15} color={showHidden ? "var(--accent)" : "currentColor"} />
+    </button>
+
+    <button
+      class="icon-btn"
+      class:btn-active={themeOpen}
+      onclick={onToggleTheme}
+      title="Customize & Themes (Ctrl+,)"
+    >
+      <Icon name="palette" size={15} color={themeOpen ? "var(--accent)" : "currentColor"} />
     </button>
   </div>
 </header>
 
 <style>
   .topbar {
-    height: 40px;
+    height: 44px;
     background: var(--surface);
+    backdrop-filter: var(--surface-blur);
     border-bottom: 1px solid var(--border);
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 0 8px;
+    gap: 9px;
+    padding: 0 9px;
     flex-shrink: 0;
   }
 
@@ -215,8 +257,8 @@
   .view-group {
     border: 1px solid var(--border);
     background: var(--bg);
-    height: 28px;
-    padding: 0 2px;
+    height: 30px;
+    padding: 0 3px;
   }
 
   .sort-select {
@@ -224,15 +266,15 @@
     color: var(--text);
     border: none;
     outline: none;
-    font-size: 12px;
-    padding: 0 4px;
-    height: 24px;
+    font-size: 13px;
+    padding: 0 5px;
+    height: 26px;
     cursor: pointer;
   }
 
   .icon-btn {
-    width: 26px;
-    height: 24px;
+    width: 28px;
+    height: 26px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -258,15 +300,15 @@
 
   .path-bar {
     flex: 1;
-    height: 28px;
+    height: 30px;
     background: var(--bg);
     border: 1px solid var(--border);
     display: flex;
     align-items: center;
-    padding: 0 8px;
+    padding: 0 9px;
     overflow: hidden;
     cursor: text;
-    min-width: 120px;
+    min-width: 130px;
   }
 
   .path-bar:focus-within {
@@ -276,7 +318,7 @@
   .path-input {
     width: 100%;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: 13px;
     color: var(--text);
   }
 
@@ -294,8 +336,8 @@
   }
 
   .crumb {
-    padding: 2px 5px;
-    font-size: 12px;
+    padding: 2px 6px;
+    font-size: 13px;
     color: var(--text);
     transition: background 80ms linear;
   }
@@ -317,20 +359,40 @@
   }
 
   .search-box {
-    width: 150px;
-    height: 28px;
+    width: 184px;
+    height: 30px;
     background: var(--bg);
     border: 1px solid var(--border);
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 0 8px;
-    opacity: 0.65;
+    padding: 0 7px;
+  }
+
+  .search-box:focus-within,
+  .search-box.search-active {
+    border-color: var(--accent);
   }
 
   .search-input {
     width: 100%;
-    font-size: 12px;
+    font-size: 13px;
+    color: var(--text);
+  }
+
+  .search-input::placeholder {
     color: var(--muted);
+  }
+
+  .clear-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    padding: 2px;
+  }
+
+  .clear-btn:hover {
+    color: var(--text);
   }
 </style>

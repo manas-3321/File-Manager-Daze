@@ -12,6 +12,11 @@ export interface QuickAccessItem {
   icon: string;
 }
 
+export interface PinnedItem {
+  label: string;
+  path: string;
+}
+
 export interface FileEntry {
   name: string;
   path: string;

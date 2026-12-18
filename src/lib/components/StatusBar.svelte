@@ -40,14 +40,15 @@
 
 <style>
   .statusbar {
-    height: 24px;
+    height: 26px;
     background: var(--surface);
+    backdrop-filter: var(--surface-blur);
     border-top: 1px solid var(--border);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 10px;
-    font-size: 11px;
+    padding: 0 11px;
+    font-size: 12px;
     color: var(--muted);
     flex-shrink: 0;
   }

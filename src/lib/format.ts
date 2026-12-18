@@ -87,6 +87,10 @@ export function getFileIcon(isDir: boolean, isSymlink: boolean, ext: string): st
   return EXT_ICON_MAP[ext] ?? "file";
 }
 
+export function isImageExt(ext: string): boolean {
+  return EXT_ICON_MAP[ext] === "image";
+}
+
 export function getIconColor(icon: string): string {
   switch (icon) {
     case "folder":
