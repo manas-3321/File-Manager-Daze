@@ -1,14 +1,16 @@
 # Daze
 
-A fast, minimal desktop file manager built with **Tauri 2**, **Rust**, and **Svelte 5 + TypeScript**. Designed for instant responsiveness across folders with 100k+ files, zero telemetry, and a flat dark blaze-orange theme.
+A fast, minimal desktop file manager built with **Tauri 2**, **Rust**, and **Svelte 5 + TypeScript**. Designed for instant responsiveness across folders with 100k+ files, zero telemetry, and a flat dark blaze-orange theme with live customization.
 
-## Features (Phase 1)
+## Features
 
 - **Native Rust Backend**: Offloads directory traversal to `tokio::task::spawn_blocking` and streams entries in batches over Tauri IPC `Channel`s so the UI thread never blocks.
-- **100k+ File Virtualized Views**: Fixed-row virtualized **List**, **Medium Icons**, and **Large Icons** views render only visible DOM elements.
+- **100k+ File Virtualized Views**: Fixed-row virtualized **List**, **Medium Icons**, and **Large Icons** views render only visible DOM elements, with image thumbnail previews via Tauri's `asset://` protocol.
 - **Windows Drive & Quick Access Sidebar**: Native Win32 drive enumeration (`GetLogicalDrives`, `GetDriveTypeW`, `GetVolumeInformationW`, `GetDiskFreeSpaceExW`) with free/total space bars, plus cross-platform user directories.
-- **File-Type Icons & OS Open**: Distinct inline SVG line icons per file category (folders, symlinks/junctions, images, videos, audio, archives, code, documents, executables) and double-click / `Enter` to open files with the OS default application.
+- **File-Type Icons & OS Integration**: Distinct inline SVG line icons per file category (folders, symlinks/junctions, images, videos, audio, archives, code, documents, executables) and double-click / `Enter` to open files with the OS default application.
+- **Context Menu & Properties**: Right-click menu for opening files/folders, copying paths, **Open Terminal Here** (PowerShell / Terminal), and viewing **Properties** with on-demand **SHA-256** checksum computation.
 - **Sorting & Navigation**: Sort by Name, Size, Modified, or Type (ascending/descending), clickable breadcrumbs, direct path editing, Back/Forward history (`Alt+Left` / `Alt+Right`), Parent (`Backspace`), and hidden-file toggle.
+- **Live Theme Customizer**: Built-in Theme Drawer with presets (Blaze, Solar Flare, etc.) and live controls for background, surface opacity/blur, accents, row height, font size/mode, border radius, and sidebar width.
 - **Safety First**:
   - Never follows symlinks or NTFS junctions blindly (`FILE_ATTRIBUTE_REPARSE_POINT`).
   - Displays a warning banner when browsing system-protected directories (`Windows`, `Program Files`, `ProgramData`, etc.).
@@ -17,10 +19,10 @@ A fast, minimal desktop file manager built with **Tauri 2**, **Rust**, and **Sve
 
 ## Tech Stack
 
-- **Backend**: Rust, Tauri 2, Tokio, `windows-sys`, `dirs`, `serde`
+- **Backend**: Rust, Tauri 2 (`protocol-asset`), Tokio, `windows-sys`, `dirs`, `sha2`, `serde`
 - **Frontend**: Svelte 5, TypeScript, Vite, plain CSS (no UI or animation libraries)
 
-## Theme Palette
+## Default Theme Palette (Blaze)
 
 | Role | Color |
 | --- | --- |
@@ -55,7 +57,7 @@ npm run tauri build
 
 ## Roadmap
 
-- **Phase 1**: Project setup, sidebar, streaming directory listing, virtualized list & icon grid views
+- **Phase 1**: Project setup, sidebar, streaming directory listing, virtualized list & icon grid views, context menu, properties & SHA-256, theme customizer
 - **Phase 2**: Copy, move, rename, delete (Recycle Bin), new file/folder, progress, cancel, conflict handling
 - **Phase 3**: Instant search (NTFS MFT/USN or parallel walker + live watcher, <100 ms)
 - **Phase 4**: Tabs, dual-pane, command palette (`Ctrl+K`), bulk rename, multi-select, undo
