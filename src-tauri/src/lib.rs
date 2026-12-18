@@ -21,6 +21,8 @@ pub fn run() {
             commands::list_directory,
             commands::get_parent_path,
             commands::open_path,
+            commands::open_terminal,
+            commands::compute_sha256,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Daze");
